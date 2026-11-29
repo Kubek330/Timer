@@ -704,7 +704,7 @@
 
   // zakładki statystyk: "Sesja" to bieżąca sesja, reszta to statystyki ze wszystkich sesji
   const ins = { tab: 'session', puzzle: null, range: 'all' };
-  $('#insPuzzle').innerHTML = Object.entries(Scramble.PUZZLES).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+  $('#insPuzzle').innerHTML = Scramble.optionsHTML();
   function renderStatsView() {
     $$('#statsTabs button').forEach((b) => b.classList.toggle('on', b.dataset.st === ins.tab));
     const isSession = ins.tab === 'session';
@@ -891,7 +891,7 @@
 
   /* ================= Pasek, kostki, przyciski ================= */
   const sel = $('#puzzleSelect');
-  sel.innerHTML = Object.entries(Scramble.PUZZLES).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+  sel.innerHTML = Scramble.optionsHTML();
   function syncPuzzle() { sel.value = session().puzzle; }
   sel.addEventListener('change', () => {
     session().puzzle = sel.value;

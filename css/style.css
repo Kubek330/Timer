@@ -986,3 +986,8 @@ body.manual .timer-zone { touch-action: auto; }
 .tr-play svg { width: 16px; height: 16px; }
 .tr-speed { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text-2); font-size: 13px; }
 .tr-speed select { background: var(--surface-2); border: 0; border-radius: 8px; padding: 6px 8px; color: var(--text); }
+
+/* trzy zakładki panelu mieszczą się obok przycisku zwijania */
+.tabs { gap: 4px; }
+.tabs .tab { font-size: 14px; gap: 5px; padding: 0 4px; min-width: 0; height: 42px; }
+.tabs .tab svg { width: 17px; height: 17px; flex: none; }

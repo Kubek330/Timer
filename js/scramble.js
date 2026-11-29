@@ -18,9 +18,35 @@
     'minx':  { name: 'Megaminx', gen: megaminx },
     'sq1':   { name: 'Square-1', gen: square1 },
     'clock': { name: 'Clock', gen: clock },
+    // warianty treningowe 3x3: scramble tylko z wybranych ruchów
+    '333ru':  { name: '3x3 2-gen (R, U)', group: 'train', gen: () => subset(['R', 'U'], 25) },
+    '333lu':  { name: '3x3 2-gen (L, U)', group: 'train', gen: () => subset(['L', 'U'], 25) },
+    '333ruf': { name: '3x3 3-gen (R, U, F)', group: 'train', gen: () => subset(['R', 'U', 'F'], 25) },
+    '333mu':  { name: '3x3 LSE (M, U)', group: 'train', gen: () => subset(['M', 'U'], 20) },
   };
 
-  const CUBE_SIZE = { '222': 2, '333': 3, '333oh': 3, '444': 4, '555': 5, '666': 6, '777': 7 };
+  const CUBE_SIZE = { '222': 2, '333': 3, '333oh': 3, '444': 4, '555': 5, '666': 6, '777': 7, '333ru': 3, '333lu': 3, '333ruf': 3, '333mu': 3 };
+
+  // lista do <select>: zwykłe kostki i osobno warianty treningowe
+  function optionsHTML() {
+    const opt = ([k, p]) => `<option value="${k}">${p.name}</option>`;
+    const all = Object.entries(PUZZLES);
+    return all.filter(([, p]) => !p.group).map(opt).join('')
+      + `<optgroup label="Trening 3x3">${all.filter(([, p]) => p.group === 'train').map(opt).join('')}</optgroup>`;
+  }
+
+  /* ---------- scramble z podzbioru ruchów (np. 2-gen R U) ---------- */
+  function subset(faces, len) {
+    const out = [];
+    let last = '';
+    while (out.length < len) {
+      const f = pick(faces);
+      if (f === last) continue;
+      last = f;
+      out.push(f + pick(['', "'", '2']));
+    }
+    return out.join(' ');
+  }
 
   /* ---------- NxN ---------- */
   const AXIS = { U: 0, D: 0, L: 1, R: 1, F: 2, B: 2 };
@@ -269,6 +295,7 @@
 
   window.Scramble = {
     PUZZLES,
+    optionsHTML,
     generate: (puzzle) => (PUZZLES[puzzle] || PUZZLES['333']).gen(),
     draw: (puzzle, scramble) => {
       const n = CUBE_SIZE[puzzle];

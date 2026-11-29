@@ -7,6 +7,7 @@ Timer do kostki Rubika działający w przeglądarce, na komputerze i na telefoni
 - Wybór dokładności czasu w trakcie ułożenia: 0,01 s, 0,1 s, pełne sekundy albo ukryty (wynik zawsze z dokładnością do 0,01 s)
 - Inspekcja 15 s (WCA) z sygnałem po 8 i 12 s, automatyczne +2 i DNF
 - Scramble: 2x2–7x7, 3x3 OH, Pyraminx, Skewb, Megaminx, Square-1, Clock
+- Warianty treningowe 3x3: 2-gen (R, U), 2-gen (L, U), 3-gen (R, U, F), LSE (M, U)
 - Podgląd ułożenia kostki po scramble'u (2x2–7x7)
 - Kostka 3D „Jak pomieszać”: animacja scramble'a ruch po ruchu z opisem każdego ruchu (2x2–7x7)
 - Statystyki: najlepszy czas, średnia, mo3, ao5, ao12, ao50, ao100, ao1000 i wykres
