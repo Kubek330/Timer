@@ -991,3 +991,19 @@ body.manual .timer-zone { touch-action: auto; }
 .tabs { gap: 4px; }
 .tabs .tab { font-size: 14px; gap: 5px; padding: 0 4px; min-width: 0; height: 42px; }
 .tabs .tab svg { width: 17px; height: 17px; flex: none; }
+
+/* ===== Timer Stackmat ===== */
+.sm-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-size: 13px; color: var(--text-2);
+}
+.sm-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.sm-chip.ok i { background: var(--ready); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ready) 25%, transparent); }
+.sm-chip.warn i { background: var(--warn); }
+.sm-chip.bad i { background: var(--hold); }
+body.solving.focus .sm-chip { opacity: 0; }
+.sm-opt { gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.sm-opt select { background: var(--surface-2); border: 0; border-radius: 8px; padding: 6px 8px; max-width: 200px; color: var(--text); }
+.sm-opt p { margin: 2px 0 0; }

@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -22,6 +24,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private static final int REQ_NOTIF = 7;
+    private static final int REQ_AUDIO = 8;
+    private PermissionRequest pendingAudio;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -55,6 +59,27 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {
                 }
                 return true;
+            }
+        });
+
+        // dostęp strony do wejścia audio (odczyt timera Stackmat przez kabel)
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                            } else {
+                                pendingAudio = request;
+                                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                            }
+                            return;
+                        }
+                    }
+                    request.deny();
+                });
             }
         });
 
@@ -148,8 +173,13 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (requestCode == REQ_NOTIF) {
-            notifResult(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+            notifResult(granted);
+        } else if (requestCode == REQ_AUDIO && pendingAudio != null) {
+            if (granted) pendingAudio.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else pendingAudio.deny();
+            pendingAudio = null;
         }
     }
 

@@ -151,6 +151,7 @@
       <div class="timer-zone" id="timerZone">
         <div class="time-display" id="timeDisplay"><span class="digits">0.00</span></div>
         <div class="timer-hint" id="timerHint">Przytrzymaj spację</div>
+        <div class="sm-chip" id="smChip" hidden><i></i><span></span></div>
         <form class="manual" id="manualForm" hidden autocomplete="off">
           <div class="manual-row">
             <input id="manualTime" inputmode="decimal" enterkeyhint="done" placeholder="np. 1234 lub 12.34" aria-label="Czas z innego timera">
@@ -197,7 +198,12 @@
           </select>
         </label>
         <label class="opt"><span>Ukrywaj resztę ekranu podczas ułożenia</span><input type="checkbox" id="setFocus"></label>
-        <label class="opt"><span>Wpisywanie czasów ręcznie (np. z timera Stackmat)</span><input type="checkbox" id="setManual"></label>
+        <div class="opt col sm-opt">
+          <label class="opt-in"><span>Timer Stackmat przez kabel (wejście mikrofonowe)</span><input type="checkbox" id="setStackmat"></label>
+          <label class="opt-in"><span>Wejście audio</span><select id="smDevice"><option value="">domyślne</option></select></label>
+          <p class="muted small" id="smNote">Podłącz timer kablem do wejścia mikrofonowego. Przeglądarka zapyta o dostęp do mikrofonu: zezwól.</p>
+        </div>
+        <label class="opt"><span>Wpisywanie czasów ręcznie (z innego timera)</span><input type="checkbox" id="setManual"></label>
         <label class="opt"><span>Podgląd kostki</span><input type="checkbox" id="setDraw"></label>
         <label class="opt"><span>Animacja nowego rekordu</span><input type="checkbox" id="setCelebrate"></label>
         <label class="opt"><span>Animacja passy (pierwsze ułożenie dnia)</span><input type="checkbox" id="setStreakAnim"></label>
@@ -425,6 +431,7 @@
   <div class="toast" id="toast" hidden></div>
 
   <script src="js/scramble.js"></script>
+  <script src="js/stackmat.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/cube3d.js"></script>
   <script src="js/trainer.js"></script>

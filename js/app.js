@@ -162,11 +162,17 @@
       running: '',
       'arm-insp': '',
     };
+    if (S.stackmat) {
+      hint.textContent = tState === 'sm-running' ? ''
+        : tState === 'inspecting' ? 'Inspekcja: połóż ręce na macie i startuj'
+          : S.inspection ? (touch ? 'Dotknij ekranu, żeby zacząć inspekcję' : 'Spacja – inspekcja, potem start na macie') : 'Połóż ręce na macie timera';
+      return;
+    }
     hint.textContent = S.manual ? 'Wpisz czas z innego timera i naciśnij Dodaj' : (map[tState] || '');
   }
   function setState(s) {
     tState = s;
-    const solving = s === 'inspecting' || s === 'running' || ((s === 'holding' || s === 'ready') && holdFromInsp);
+    const solving = s === 'inspecting' || s === 'running' || s === 'sm-running' || ((s === 'holding' || s === 'ready') && holdFromInsp);
     document.body.classList.toggle('solving', solving);
     setHint();
   }
@@ -269,6 +275,7 @@
     const solve = { id: uid(), time, penalty: pen || 0, scramble, date: Date.now(), puzzle: s.puzzle };
     if (S.inspection && !S.manual) solve.insp = true;
     if (S.manual) solve.manual = true;
+    if (S.stackmat) solve.stackmat = true;
     s.solves.push(solve);
     lastSolveId = solve.id;
     pendingPen = 0;
@@ -439,8 +446,94 @@
     if (!MOBILE.matches) inp.focus();
   });
 
+  /* ================= Timer Stackmat przez kabel ================= */
+  const sm = { prev: null, running: false, done: false, same: 0, gen: 0 };
+  function smPacket(p) {
+    const prev = sm.prev;
+    sm.prev = p;
+    sm.gen = p.gen;
+    // ile ramek z rzędu czas stoi w miejscu (gdy leci, zmienia się w każdej ramce)
+    sm.same = prev && prev.ms === p.ms ? sm.same + 1 : 0;
+    if (!S.stackmat || modalOpen()) return;
+    if (p.ms === 0) {
+      // wyzerowany timer: gotowy do kolejnego ułożenia; kolor jak przy spacji
+      sm.running = false;
+      sm.done = false;
+      if (tState === 'idle' || tState === 'inspecting') {
+        setColor(p.status === 'A' ? 'ready' : (p.status === 'L' || p.status === 'R' || p.status === 'C') ? 'hold' : null);
+        if (tState === 'idle' && (p.status === 'A' || p.status === 'C') && lastSolveId) { lastSolveId = null; $('#lastActions').hidden = true; setDigits('0.00'); }
+      }
+      return;
+    }
+    const stopped = p.status === 'S' || sm.same >= 4;
+    if (!stopped) {
+      if (!sm.running && !sm.done && p.status === ' ') {
+        // start na macie (także w trakcie inspekcji: kara z inspekcji zostaje)
+        sm.running = true;
+        cancelAnimationFrame(raf);
+        clearTimeout(holdTimer);
+        holdFromInsp = false;
+        lastSolveId = null;
+        $('#lastActions').hidden = true;
+        setState('sm-running');
+        setColor(null);
+      }
+      if (sm.running) setDigits(S.runMode === 'none' ? 'ułóż' : fmtRun(p.ms), S.runMode === 'none');
+      return;
+    }
+    if (sm.running) {
+      sm.running = false;
+      sm.done = true;
+      addSolve(p.ms, pendingPen);
+    }
+  }
+
+  function smChip(text, state) {
+    const chip = $('#smChip');
+    chip.hidden = !S.stackmat;
+    chip.className = 'sm-chip ' + (state || '');
+    chip.querySelector('span').textContent = text;
+  }
+  function smUpdate() {
+    if (!S.stackmat) { $('#smChip').hidden = true; return; }
+    if (!Stackmat.supported()) { smChip('Ta przeglądarka nie daje dostępu do mikrofonu', 'bad'); return; }
+    const st = Stackmat.state();
+    if (st === 'off') smChip('Timer niepodłączony – włącz w ustawieniach', 'bad');
+    else if (st === 'suspended') smChip('Kliknij gdziekolwiek, żeby zacząć odczyt timera', 'warn');
+    else if (Stackmat.connected()) smChip(`Timer połączony (Gen${sm.gen})`, 'ok');
+    else smChip('Czekam na sygnał: włącz timer i sprawdź kabel', 'warn');
+  }
+  async function smStart() {
+    try {
+      await Stackmat.start(S.smDevice || '', smPacket);
+      smFillDevices();
+    } catch (err) {
+      const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+      smChip(denied ? 'Brak zgody na mikrofon – zezwól w ustawieniach przeglądarki' : 'Nie udało się otworzyć wejścia audio', 'bad');
+      toast(denied ? 'Przeglądarka nie dała dostępu do mikrofonu' : 'Nie znaleziono wejścia audio z timerem');
+    }
+    smUpdate();
+  }
+  async function smFillDevices() {
+    const sel = $('#smDevice');
+    const list = await Stackmat.inputs().catch(() => []);
+    sel.innerHTML = '<option value="">domyślne</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Wejście ' + (i + 1))}</option>`).join('');
+    sel.value = S.smDevice || '';
+  }
+  function applyStackmat() {
+    if (S.stackmat) smStart(); else Stackmat.stop();
+    document.body.classList.toggle('stackmat', !!S.stackmat);
+    setHint();
+    smUpdate();
+  }
+  setInterval(smUpdate, 700);
+
   function press() {
     if (S.manual) return; // czasy wpisywane ręcznie
+    if (S.stackmat) { // start i stop robi timer; spacja tylko zaczyna inspekcję
+      if (S.inspection && tState === 'idle') setState('arm-insp');
+      return;
+    }
     if (tState === 'running') { stopRun(); ignoreRelease = true; return; }
     if (tState === 'idle') {
       if (S.inspection) { setState('arm-insp'); return; }
@@ -882,7 +975,15 @@
   $('#setRunMode').addEventListener('change', (e) => { S.runMode = e.target.value; save(); e.target.blur(); });
   bindCheck('#setFocus', 'focus', () => document.body.classList.toggle('focus', S.focus));
   bindCheck('#setDraw', 'draw', renderScramble);
-  bindCheck('#setManual', 'manual', () => { cancelAll(); applyManual(); });
+  bindCheck('#setManual', 'manual', () => {
+    if (S.manual && S.stackmat) { S.stackmat = false; $('#setStackmat').checked = false; applyStackmat(); }
+    cancelAll(); applyManual();
+  });
+  bindCheck('#setStackmat', 'stackmat', () => {
+    if (S.stackmat && S.manual) { S.manual = false; $('#setManual').checked = false; applyManual(); }
+    cancelAll(); applyStackmat();
+  });
+  $('#smDevice').addEventListener('change', (e) => { S.smDevice = e.target.value; save(); if (S.stackmat) smStart(); });
   bindCheck('#setCelebrate', 'celebrate');
   bindCheck('#setStreakAnim', 'streakAnim');
   $('#setHold').value = String(S.hold);
@@ -1070,6 +1171,7 @@
   syncNative();
   applyReminder();
   applyManual();
+  if (S.stackmat) applyStackmat();
   Streak.init();
   Streak.updateChip(Progress.compute(data));
   // licznik passy: podgląd tygodnia

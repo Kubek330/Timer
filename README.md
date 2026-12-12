@@ -18,6 +18,7 @@ Timer do kostki Rubika działający w przeglądarce, na komputerze i na telefoni
 - Zaawansowane statystyki: historia dni, rozkład czasów, rekordy z datami, kalendarz aktywności, porównanie sesji
 - Passa (dni z rzędu) jak w aplikacjach do nauki języków: licznik na pasku i animacja płomienia po pierwszym ułożeniu dnia
 - Codzienne przypomnienie o treningu w aplikacji na Androida (różne teksty o passie, wieczorne „ostatnia szansa”; nie przychodzi, jeśli tego dnia już układałeś)
+- Timer Stackmat (SpeedStacks Gen3/Gen4/Gen5 i zgodne) przez kabel do wejścia mikrofonowego: start i stop na macie, czas na żywo, automatyczny zapis ułożenia (komputer w przeglądarce Chrome/Edge/Firefox, także aplikacja na Androida)
 - Ręczne wpisywanie czasów (np. z timera Stackmat): 1234 = 12.34, 10523 = 1:05.23, z karą +2/DNF
 - Usuwanie wielu czasów naraz i całej sesji, z możliwością cofnięcia
 - Sesje: tworzenie, zmiana nazwy, usuwanie, eksport i import do pliku JSON
@@ -30,6 +31,11 @@ Czasy zapisują się w pamięci przeglądarki.
 - `Spacja` – start/stop
 - `Esc` – anuluj inspekcję
 - dowolny klawisz – zatrzymanie czasu
+
+## Narzędzia
+- `python3 tools/build_preview.py wyjście.html` – cała aplikacja w jednym pliku HTML
+- `node tools/stackmat_test.js` – test dekodera Stackmata na sztucznym sygnale
+- `node tools/f2l_verify.js`, `node tools/ll_verify.js` – sprawdzenie algorytmów F2L, OLL i PLL na symulatorze
 
 ## Uruchomienie
 Wystarczy otworzyć `index.html` w przeglądarce. Strona nie wymaga instalacji ani serwera,
