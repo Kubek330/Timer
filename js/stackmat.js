@@ -14,8 +14,8 @@
    * Dekoder działający na surowych próbkach audio. Biegunowość sygnału zależy od kabla i karty
    * dźwiękowej, więc dekodujemy jednocześnie obie i używamy tej, która daje poprawne ramki.
    */
-  function createDecoder(sampleRate, onPacket) {
-    const bitLen = sampleRate / BAUD;
+  function createDecoder(sampleRate, onPacket, baud) {
+    const bitLen = sampleRate / (baud || BAUD);
     const decay = Math.exp(-1 / (sampleRate * 0.4)); // obwiednia amplitudy
     let peak = 0;
     let level = 1;
@@ -26,9 +26,15 @@
       state: 'idle', k: 0, byte: 0,
       buf: [],
       good: 0,
+      bytes: 0,      // bajty z poprawnym bitem stopu
+      errors: 0,     // bajty z błędnym bitem stopu
+      recent: [],    // ostatnie bajty (diagnostyka)
     }));
 
     function onByte(lane, b) {
+      lane.bytes++;
+      lane.recent.push(b);
+      if (lane.recent.length > 24) lane.recent.shift();
       lane.buf.push(b);
       if (lane.buf.length > 16) lane.buf.shift();
       const n = lane.buf.length;
@@ -51,7 +57,7 @@
           : d[0] * 60000 + (d[1] * 10 + d[2]) * 1000 + (d[3] * 10 + d[4]) * 10;
         lane.good++;
         lane.buf.length = 0;
-        onPacket({ status, ms, gen: digits === 6 ? 4 : 3, invert: lane.invert });
+        onPacket({ status, ms, gen: digits === 6 ? 4 : 3, invert: lane.invert, baud: baud || BAUD });
         return;
       }
     }
@@ -64,7 +70,7 @@
         lane.byte |= bit << lane.k;
         if (++lane.k === 8) lane.state = 'stop';
       } else {
-        if (bit === 1) onByte(lane, lane.byte);
+        if (bit === 1) onByte(lane, lane.byte); else lane.errors++;
         lane.state = 'idle';
       }
     }
@@ -108,7 +114,75 @@
       if (run > bitLen * 60) { flushRun(level, run); run = 0; }
     }
 
-    return { push, stats: () => ({ peak, good: lanes.map((l) => l.good) }) };
+    return {
+      push,
+      stats: () => {
+        // tor (biegunowość) z największą liczbą poprawnych bajtów
+        const best = lanes.slice().sort((a, b) => (b.good - a.good) || (b.bytes - b.errors - (a.bytes - a.errors)))[0];
+        return { baud: baud || BAUD, good: lanes.reduce((n, l) => n + l.good, 0), bytes: best.bytes, errors: best.errors, recent: best.recent.slice() };
+      },
+    };
+  }
+
+  /* ---------- diagnostyka: poziom sygnału, zbocza, szacowana prędkość, nagranie ---------- */
+  function createAnalyzer(sampleRate) {
+    const rec = new Float32Array(Math.round(sampleRate * 6)); // ostatnie 6 s sygnału
+    let recPos = 0; let recFull = false;
+    let peak = 0; let peakAge = 0;
+    let level = 1; let run = 0; let edges = 0;
+    const hist = new Uint32Array(400); // długości odcinków między zboczami (w próbkach)
+    let windowStart = 0; let samplesSeen = 0;
+    let lastRate = { edges: 0 };
+    const k = Math.max(1, Math.round(sampleRate / 4800));
+    const ring = new Float32Array(k); let ri = 0; let dpeak = 0;
+    const decay = Math.exp(-1 / (sampleRate * 0.4));
+    function push(x) {
+      for (let i = 0; i < x.length; i++) {
+        const v = x[i];
+        rec[recPos++] = v; if (recPos === rec.length) { recPos = 0; recFull = true; }
+        const a = v < 0 ? -v : v;
+        if (a > peak) { peak = a; peakAge = 0; } else if (++peakAge > sampleRate / 2) { peak *= 0.9; }
+        const d = v - ring[ri]; ring[ri] = v; ri = (ri + 1) % k;
+        const ad = d < 0 ? -d : d;
+        dpeak = ad > dpeak ? ad : dpeak * decay;
+        const thr = Math.max(dpeak * 0.4, 0.01);
+        let next = level;
+        if (level === 1 && d < -thr) next = 0; else if (level === 0 && d > thr) next = 1;
+        run++;
+        if (next !== level) { edges++; if (run < hist.length) hist[run]++; level = next; run = 0; }
+        samplesSeen++;
+      }
+      if (samplesSeen - windowStart >= sampleRate) { lastRate = { edges }; edges = 0; windowStart = samplesSeen; }
+    }
+    // najkrótszy często występujący odcinek = długość jednego bitu
+    function baudEstimate() {
+      const total = hist.reduce((s, v) => s + v, 0);
+      if (total < 50) return 0;
+      for (let i = 3; i < hist.length; i++) {
+        let w = 0; for (let j = i; j < Math.min(hist.length, i + 4); j++) w += hist[j];
+        if (w > total * 0.08) {
+          let sum = 0; let cnt = 0; for (let j = i; j < Math.min(hist.length, i + 4); j++) { sum += j * hist[j]; cnt += hist[j]; }
+          return Math.round(sampleRate / (sum / cnt));
+        }
+      }
+      return 0;
+    }
+    function wav(seconds) {
+      const n = Math.min(recFull ? rec.length : recPos, Math.round(sampleRate * seconds));
+      const start = (recPos - n + rec.length) % rec.length;
+      const buf = new ArrayBuffer(44 + n * 2); const dv = new DataView(buf);
+      const str = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+      dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, sampleRate, true); dv.setUint32(28, sampleRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+      str(36, 'data'); dv.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) {
+        const v = Math.max(-1, Math.min(1, rec[(start + i) % rec.length]));
+        dv.setInt16(44 + i * 2, Math.round(v * 32767), true);
+      }
+      return new Blob([buf], { type: 'audio/wav' });
+    }
+    return { push, wav, info: () => ({ peak, edges: lastRate.edges, baud: baudEstimate(), sampleRate }) };
   }
 
   /* ---------- przechwytywanie dźwięku w przeglądarce ---------- */
@@ -116,6 +190,8 @@
   let stream = null;
   let node = null;
   let lastPacket = 0;
+  let decoders = [];
+  let analyzer = null;
   let handlers = { packet: null, signal: null };
 
   async function start(deviceId, onPacket, onSignal) {
@@ -139,13 +215,20 @@
       ctx.resume().catch(() => {});
     }
     const src = ctx.createMediaStreamSource(stream);
-    const dec = createDecoder(ctx.sampleRate, (p) => {
+    const onP = (p) => {
       lastPacket = performance.now();
       if (handlers.packet) handlers.packet(p);
-    });
-    // ScriptProcessor jest przestarzały, ale działa wszędzie i wystarcza przy 1200 bit/s
+    };
+    // Stackmat nadaje 1200 bit/s; część zgodnych timerów szybciej, więc słuchamy kilku prędkości naraz
+    decoders = [1200, 2400, 4800].map((b) => createDecoder(ctx.sampleRate, onP, b));
+    analyzer = createAnalyzer(ctx.sampleRate);
+    // ScriptProcessor jest przestarzały, ale działa wszędzie i wystarcza przy tych prędkościach
     node = ctx.createScriptProcessor(2048, 1, 1);
-    node.onaudioprocess = (e) => dec.push(e.inputBuffer.getChannelData(0));
+    node.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0);
+      analyzer.push(x);
+      decoders.forEach((d) => d.push(x));
+    };
     src.connect(node);
     node.connect(ctx.destination); // bez tego część przeglądarek nie wywołuje onaudioprocess (wyjście jest ciche)
     lastPacket = 0;
@@ -170,6 +253,15 @@
     stop,
     inputs,
     running: () => !!ctx,
+    // dane do panelu diagnostyki
+    diagnostics: () => {
+      if (!analyzer) return null;
+      const info = analyzer.info();
+      const st = decoders.map((d) => d.stats());
+      const best = st.slice().sort((a, b) => (b.good - a.good) || (b.bytes - b.errors - (a.bytes - a.errors)))[0];
+      return { ...info, frames: st.reduce((n, d) => n + d.good, 0), decoder: best };
+    },
+    recording: (seconds) => (analyzer ? analyzer.wav(seconds || 5) : null),
     state: () => (!ctx ? 'off' : ctx.state === 'suspended' ? 'suspended' : 'listening'),
     connected: () => lastPacket && performance.now() - lastPacket < 1000,
     supported: () => !!(root.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia),

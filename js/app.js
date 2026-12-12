@@ -528,6 +528,41 @@
   }
   setInterval(smUpdate, 700);
 
+  // panel diagnostyki: co naprawdę przychodzi kablem
+  function smDiagUpdate() {
+    if ($('#modalSettings').hidden || !$('#smDiag').open) return;
+    const d = Stackmat.diagnostics();
+    const info = $('#smInfo');
+    if (!d) { info.innerHTML = '<dt>Stan</dt><dd>odczyt wyłączony – zaznacz „Timer Stackmat”</dd>'; $('#smMeter').style.width = '0%'; return; }
+    const pct = Math.min(100, Math.round(d.peak * 100));
+    $('#smMeter').style.width = pct + '%';
+    const levelTxt = pct < 2 ? `${pct}% – prawie cisza: złe wejście albo za cicho` : pct > 95 ? `${pct}% – przesterowany, zmniejsz poziom mikrofonu` : `${pct}%`;
+    const bytes = d.decoder.recent.map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    const ascii = d.decoder.recent.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : b === 10 ? '↵' : b === 13 ? '⏎' : '·')).join('');
+    info.innerHTML = `
+      <dt>Poziom sygnału</dt><dd>${levelTxt}</dd>
+      <dt>Zbocza na sekundę</dt><dd>${d.edges}${d.edges < 50 ? ' – brak danych z timera' : ''}</dd>
+      <dt>Szacowana prędkość</dt><dd>${d.baud ? '~' + d.baud + ' bit/s' : '–'}</dd>
+      <dt>Odczytane ramki</dt><dd>${d.frames}</dd>
+      <dt>Bajty (${d.decoder.baud} bit/s)</dt><dd>${d.decoder.bytes} poprawnych, ${d.decoder.errors} błędnych</dd>
+      <dt>Ostatnie bajty</dt><dd class="sm-bytes">${bytes || '–'}<br>${esc(ascii)}</dd>
+      <dt>Próbkowanie</dt><dd>${d.sampleRate} Hz</dd>`;
+  }
+  setInterval(smDiagUpdate, 400);
+  $('#smDiag').addEventListener('toggle', smDiagUpdate);
+  $('#smRecord').addEventListener('click', () => {
+    const blob = Stackmat.recording(5);
+    if (!blob) { toast('Najpierw włącz odczyt timera'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'cubeclock-sygnal-timera.wav';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Pobrano nagranie sygnału');
+  });
+
   function press() {
     if (S.manual) return; // czasy wpisywane ręcznie
     if (S.stackmat) { // start i stop robi timer; spacja tylko zaczyna inspekcję

@@ -1007,3 +1007,14 @@ body.solving.focus .sm-chip { opacity: 0; }
 .sm-opt { gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 .sm-opt select { background: var(--surface-2); border: 0; border-radius: 8px; padding: 6px 8px; max-width: 200px; color: var(--text); }
 .sm-opt p { margin: 2px 0 0; }
+
+/* diagnostyka timera */
+.sm-diag { margin-top: 8px; }
+.sm-diag summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.sm-meter { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin: 10px 0 8px; }
+.sm-meter i { display: block; height: 100%; width: 0; background: var(--ready); transition: width .2s; }
+.sm-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: 13px; }
+.sm-info dt { color: var(--muted); }
+.sm-info dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sm-bytes { font-family: ui-monospace, monospace; font-size: 12px; }
+.sm-diag .btn { width: 100%; }

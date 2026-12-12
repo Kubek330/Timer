@@ -202,6 +202,13 @@
           <label class="opt-in"><span>Timer Stackmat przez kabel (wejście mikrofonowe)</span><input type="checkbox" id="setStackmat"></label>
           <label class="opt-in"><span>Wejście audio</span><select id="smDevice"><option value="">domyślne</option></select></label>
           <p class="muted small" id="smNote">Podłącz timer kablem do wejścia mikrofonowego. Przeglądarka zapyta o dostęp do mikrofonu: zezwól.</p>
+          <details class="sm-diag" id="smDiag">
+            <summary>Diagnostyka timera</summary>
+            <div class="sm-meter" title="Poziom sygnału"><i id="smMeter"></i></div>
+            <dl class="sm-info" id="smInfo"></dl>
+            <button type="button" class="btn ghost" id="smRecord">Pobierz 5 s nagrania sygnału</button>
+            <p class="muted small">Gdy timer się nie łączy: włącz go, pobierz nagranie i wyślij plik Claude. Na tej podstawie da się dopasować odczyt do Twojego timera.</p>
+          </details>
         </div>
         <label class="opt"><span>Wpisywanie czasów ręcznie (z innego timera)</span><input type="checkbox" id="setManual"></label>
         <label class="opt"><span>Podgląd kostki</span><input type="checkbox" id="setDraw"></label>

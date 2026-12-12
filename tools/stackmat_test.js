@@ -15,7 +15,7 @@ function packet(status, ms, gen) {
 }
 
 function render(packets, opts) {
-  const { rate, invert, amp, noise, hpHz, clock, gapBits, lpHz } = opts;
+  const { rate, invert, amp, noise, hpHz, clock, gapBits, lpHz, baud } = opts;
   const bits = [];
   const idle = (n) => { for (let i = 0; i < n; i++) bits.push(1); };
   idle(30);
@@ -28,7 +28,7 @@ function render(packets, opts) {
     });
     idle(gapBits);
   });
-  const spb = (rate / 1200) * clock; // próbki na bit (z rozjazdem zegara timera)
+  const spb = (rate / (baud || 1200)) * clock; // próbki na bit (z rozjazdem zegara timera)
   const out = new Float32Array(Math.ceil(bits.length * spb) + 10);
   const dt = 1 / rate;
   const rc = 1 / (2 * Math.PI * hpHz);
@@ -57,23 +57,26 @@ const cases = [
   { name: 'Gen3 zegar timera -3%, mocny filtr', rate: 48000, gen: 3, invert: true, clock: 0.97, hpHz: 80 },
   { name: 'Gen4 rozmyte zbocza (słaba karta)', rate: 44100, gen: 4, invert: false, lpHz: 3000, noise: 0.02 },
   { name: 'Gen3 rozmyte zbocza 16 kHz', rate: 16000, gen: 3, invert: true, lpHz: 2500 },
+  { name: 'Gen3 2400 bit/s (szybszy timer)', rate: 48000, gen: 3, invert: true, baud: 2400 },
 ];
 for (const c of cases) {
   // przebieg: wyzerowany, ręce na macie, gotowy, start, czas leci, stop
   const seq = [['I', 0], ['C', 0], ['A', 0], [' ', 0], [' ', 133], [' ', 1257], [' ', 9870], ['S', 12345], ['S', 12345], ['S', 65432]];
   const sent = seq.map(([st, ms]) => [st, c.gen === 3 ? Math.floor(ms / 10) * 10 : ms]);
   const got = [];
-  const dec = Stackmat.createDecoder(c.rate, (p) => got.push([p.status, p.ms, p.gen]));
+  const dec = Stackmat.createDecoder(c.rate, (p) => got.push([p.status, p.ms, p.gen]), c.baud || 1200);
+  // dekodery pozostałych prędkości słuchają tego samego sygnału i nie mogą niczego "wymyślić"
+  const wrong = []; const others = [1200, 2400, 4800].filter((b) => b !== (c.baud || 1200)).map((b) => Stackmat.createDecoder(c.rate, (p) => wrong.push(p), b));
   const samples = render(sent.map(([st, ms]) => packet(st, ms, c.gen)), {
-    rate: c.rate, invert: c.invert, amp: c.amp || 0.5, noise: c.noise || 0.005, hpHz: c.hpHz || 25, clock: c.clock || 1, gapBits: 12, lpHz: c.lpHz,
+    rate: c.rate, invert: c.invert, amp: c.amp || 0.5, noise: c.noise || 0.005, hpHz: c.hpHz || 25, clock: c.clock || 1, gapBits: 12, lpHz: c.lpHz, baud: c.baud,
   });
-  for (let i = 0; i < samples.length; i += 2048) dec.push(samples.subarray(i, i + 2048));
+  for (let i = 0; i < samples.length; i += 2048) { dec.push(samples.subarray(i, i + 2048)); others.forEach((o) => o.push(samples.subarray(i, i + 2048))); }
   dec.push(new Float32Array(c.rate / 10));
   // timer nadaje bez przerwy, więc pierwsza ramka może zginąć, zanim dekoder złapie rytm; reszta musi być bezbłędna
   const match = (exp) => got.length === exp.length && got.every((g, i) => g[0] === exp[i][0] && g[1] === exp[i][1] && g[2] === c.gen);
-  const ok = match(sent) || match(sent.slice(1));
+  const ok = (match(sent) || match(sent.slice(1))) && wrong.length === 0;
   if (!ok) fails++;
-  console.log((ok ? 'ok   ' : 'BŁĄD ') + c.name.padEnd(42) + `ramki ${got.length}/${sent.length}` + (ok ? '' : '  ' + JSON.stringify(got)));
+  console.log((ok ? 'ok   ' : 'BŁĄD ') + c.name.padEnd(42) + `ramki ${got.length}/${sent.length}` + (wrong.length ? `  fałszywe z innych prędkości: ${wrong.length}` : '') + (ok ? '' : '  ' + JSON.stringify(got)));
 }
 // szum bez sygnału nie może dawać fałszywych ramek
 const junk = []; const dj = Stackmat.createDecoder(48000, (p) => junk.push(p));
